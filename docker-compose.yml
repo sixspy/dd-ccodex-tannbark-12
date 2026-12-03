@@ -1,0 +1,9 @@
+services:
+  tannbark:
+    build: .
+    ports:
+      - "13222:13240"
+    volumes:
+      - ./data:/data
+    environment:
+      TANNBARK_DB: /data/tannbark.db
