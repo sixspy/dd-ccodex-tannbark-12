@@ -35,6 +35,7 @@ const BarkApi = (() => {
     lockLot: (id) => req(`/api/hides/lots/${id}/lock`, { method: "POST" }),
     vats: () => req("/api/vats"),
     pools: () => req("/api/pools"),
+    poolsReconcile: () => req("/api/pools/reconcile"),
     poolOpen: (body) => req("/api/pools", { method: "POST", body: JSON.stringify(body) }),
     poolDetail: (id) => req(`/api/pools/${id}`),
     poolRelease: (id) => req(`/api/pools/${id}/release`, { method: "POST" }),

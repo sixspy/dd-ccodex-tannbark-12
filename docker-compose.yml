@@ -1,3 +1,5 @@
+﻿name: tannbark-12
+
 services:
   tannbark:
     build: .
@@ -7,3 +9,8 @@ services:
       - ./data:/data
     environment:
       TANNBARK_DB: /data/tannbark.db
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:13240/api/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12

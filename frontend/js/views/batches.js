@@ -7,6 +7,7 @@ const ViewBatches = {
       vats: [],
       recipes: [],
       pools: [],
+      badBatchIds: new Set(),
       form: {
         batch_code: "",
         vat_id: null,
@@ -23,16 +24,24 @@ const ViewBatches = {
   methods: {
     async reload() {
       try {
-        const [b, v, r, p] = await Promise.all([
+        const [b, v, r, p, rc] = await Promise.all([
           BarkApi.batches(),
           BarkApi.vats(),
           BarkApi.recipes(),
           BarkApi.pools(),
+          BarkApi.poolsReconcile(),
         ]);
         this.batches = b.items || [];
         this.vats = v.items || [];
         this.recipes = r.items || [];
         this.pools = p.items || [];
+        const bad = new Set();
+        (rc.items || []).forEach((pool) =>
+          pool.batches.forEach((row) => {
+            if (!row.consistent) bad.add(row.batch_id);
+          })
+        );
+        this.badBatchIds = bad;
       } catch (e) {
         this.$emit("msg", e.message);
       }
@@ -67,13 +76,18 @@ const ViewBatches = {
     <div class="panel">
       <h3>鞣制场次</h3>
       <table class="data">
-        <thead><tr><th>场次</th><th>槽</th><th>配方</th><th>封存</th><th>头数</th><th>状态</th><th>正式</th><th></th></tr></thead>
+        <thead><tr><th>场次</th><th>槽</th><th>配方</th><th>封存</th><th>头数</th><th>状态</th><th>正式</th><th>挂池核对</th><th></th></tr></thead>
         <tbody>
           <tr v-for="b in batches" :key="b.id">
             <td>{{ b.batch_code }}</td><td>{{ b.vat_code }}</td><td>{{ b.recipe_code }}</td>
             <td><span class="tag" :class="b.sealed?'ok':''">{{ b.sealed?'配方已封':'草案' }}</span></td>
             <td>{{ b.head_in }}</td><td>{{ b.status }}</td>
             <td><span class="tag" :class="b.formal_close?'ok':''">{{ b.formal_close?'是':'否' }}</span></td>
+            <td>
+              <span v-if="badBatchIds.has(b.id)" class="tag bad">挂错邻池</span>
+              <span v-else-if="b.pool_id" class="tag ok">本池一致</span>
+              <span v-else class="tag wait">未挂池</span>
+            </td>
             <td>
               <button class="btn" v-if="canWrite && b.status==='鞣制中'" @click="closeBatch(b.id,'formal')">正式结批</button>
               <button class="btn btn-ghost" v-if="canWrite && b.status==='鞣制中' && !b.sealed" @click="closeBatch(b.id,'informal')">临时结批</button>

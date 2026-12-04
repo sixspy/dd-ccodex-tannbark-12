@@ -139,6 +139,70 @@ def release_pool(conn: sqlite3.Connection, user: dict, pool_id: int) -> dict:
     return dict(conn.execute("SELECT * FROM pool_entries WHERE id=?", (pool_id,)).fetchone())
 
 
+def pool_reconcile(conn: sqlite3.Connection) -> list[dict]:
+    """池账页对账：逐池核对挂在该池上的鼓次是否外键=本池主键。
+
+    tannbark-12 事故（丑班鼓次挂到邻池致错浴开账）的对账侧防线：
+    写口已整笔拒写邻池串号，但旧账若有错挂行，池账页必须显式标红，
+    不得刷成合法假绿。返回结构供鼓次页/池账页同窗对读。
+    """
+    pools = conn.execute(
+        """
+        SELECT p.id AS pool_id, p.entry_code, p.vat_id AS home_vat_id,
+               v.vat_code AS home_vat_code
+        FROM pool_entries p
+        JOIN tann_vats v ON v.id = p.vat_id
+        ORDER BY p.id
+        """
+    ).fetchall()
+    ledger: list[dict] = []
+    for p in pools:
+        batches = conn.execute(
+            """
+            SELECT b.id AS batch_id, b.batch_code, b.vat_id AS batch_vat_id,
+                   bv.vat_code AS batch_vat_code, b.status, b.formal_close
+            FROM tan_batches b
+            JOIN tann_vats bv ON bv.id = b.vat_id
+            WHERE b.pool_id=?
+            ORDER BY b.id
+            """,
+            (p["pool_id"],),
+        ).fetchall()
+        rows: list[dict] = []
+        mismatch = 0
+        for b in batches:
+            consistent = int(b["batch_vat_id"]) == int(p["home_vat_id"])
+            if not consistent:
+                mismatch += 1
+            rows.append(
+                {
+                    "batch_id": b["batch_id"],
+                    "batch_code": b["batch_code"],
+                    "batch_vat_id": b["batch_vat_id"],
+                    "batch_vat_code": b["batch_vat_code"],
+                    "consistent": consistent,
+                    "issue": (
+                        ""
+                        if consistent
+                        else "鼓次外键≠本池主键：鼓次挂错邻池，错浴开账"
+                    ),
+                    "status": b["status"],
+                    "formal_close": b["formal_close"],
+                }
+            )
+        ledger.append(
+            {
+                "pool_id": p["pool_id"],
+                "entry_code": p["entry_code"],
+                "vat_id": p["home_vat_id"],
+                "vat_code": p["home_vat_code"],
+                "mismatch_count": mismatch,
+                "batches": rows,
+            }
+        )
+    return ledger
+
+
 def pool_detail(conn: sqlite3.Connection, pool_id: int) -> dict[str, Any]:
     pool = conn.execute(
         """
@@ -156,4 +220,12 @@ def pool_detail(conn: sqlite3.Connection, pool_id: int) -> dict[str, Any]:
         "SELECT * FROM pickle_runs WHERE pool_id=? ORDER BY id",
         (pool_id,),
     ).fetchall()
-    return {"pool": dict(pool), "pickle_runs": [dict(r) for r in pickles]}
+    reconcile = next(
+        (item for item in pool_reconcile(conn) if item["pool_id"] == pool_id),
+        None,
+    )
+    return {
+        "pool": dict(pool),
+        "pickle_runs": [dict(r) for r in pickles],
+        "reconcile": reconcile,
+    }

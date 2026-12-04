@@ -6,6 +6,7 @@ const ViewHides = {
       lots: [],
       vats: [],
       pools: [],
+      reconcile: [],
       form: { entry_code: "", lot_id: null, vat_id: null, soak_hours: 12 },
     };
   },
@@ -15,13 +16,22 @@ const ViewHides = {
   methods: {
     async reload() {
       try {
-        const [l, v, p] = await Promise.all([BarkApi.lots(), BarkApi.vats(), BarkApi.pools()]);
+        const [l, v, p, rc] = await Promise.all([
+          BarkApi.lots(),
+          BarkApi.vats(),
+          BarkApi.pools(),
+          BarkApi.poolsReconcile(),
+        ]);
         this.lots = l.items || [];
         this.vats = v.items || [];
         this.pools = p.items || [];
+        this.reconcile = rc.items || [];
       } catch (e) {
         this.$emit("msg", e.message);
       }
+    },
+    reconcileFor(poolId) {
+      return this.reconcile.find((x) => x.pool_id === poolId) || null;
     },
     async lockLot(id) {
       try {
@@ -89,12 +99,40 @@ const ViewHides = {
     <div class="panel">
       <h3>入池台账</h3>
       <table class="data">
-        <thead><tr><th>单号</th><th>批号</th><th>槽</th><th>状态</th><th>操作员</th></tr></thead>
+        <thead><tr><th>单号</th><th>批号</th><th>槽</th><th>状态</th><th>鼓次挂池核对</th><th>操作员</th></tr></thead>
         <tbody>
           <tr v-for="p in pools" :key="p.id">
             <td>{{ p.entry_code }}</td><td>{{ p.lot_code }}</td><td>{{ p.vat_code }}</td>
-            <td>{{ p.status }}</td><td>{{ p.operator }}</td>
+            <td>{{ p.status }}</td>
+            <td>
+              <span v-if="reconcileFor(p.id) && reconcileFor(p.id).mismatch_count > 0"
+                    class="tag bad">
+                错挂 {{ reconcileFor(p.id).mismatch_count }} 笔
+              </span>
+              <span v-else class="tag ok">本池一致</span>
+            </td>
+            <td>{{ p.operator }}</td>
           </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="panel" v-if="reconcile.some(r => r.mismatch_count > 0)">
+      <h3>鼓次挂池对账（错挂标红）</h3>
+      <p style="font-size:0.82rem;color:#c4a574">
+        鼓次外键必须等于本池主键；下表为鼓次号挂错池号致错浴开账的存量错账，不得刷成合法。
+      </p>
+      <table class="data">
+        <thead><tr><th>入池单</th><th>本池</th><th>鼓次</th><th>误挂鞣槽</th><th>问题</th></tr></thead>
+        <tbody>
+          <template v-for="r in reconcile" :key="r.pool_id">
+            <tr v-for="b in r.batches.filter(x => !x.consistent)" :key="b.batch_id">
+              <td>{{ r.entry_code }}</td>
+              <td>{{ r.vat_code }}</td>
+              <td>{{ b.batch_code }}</td>
+              <td><span class="tag bad">{{ b.batch_vat_code }}</span></td>
+              <td>{{ b.issue }}</td>
+            </tr>
+          </template>
         </tbody>
       </table>
     </div>

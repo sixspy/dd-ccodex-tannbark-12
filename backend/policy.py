@@ -52,3 +52,20 @@ LIQUOR_MUST_SEAL_FOR_FORMAL = True
 
 # 厚度不合格禁止裁样发运扣面积
 GAUGE_MUST_PASS_FOR_CUT = True
+
+# tannbark-12 · 鼓次号挂错池号致错浴开账
+# 互斥名「鼓次挂池闸」：同一入池单的开账请求串行化，双成须红
+DRUM_POOL_GATE = "drum_pool_gate"
+
+# 写路径取舍（写死，禁止两路并用）：
+# 采甲路径——鼓次池号校验与正式开账写入同一数据库事务，未齐套则事务
+# 失败、正式区 tan_batches 不增行。不设影子挂池匣（乙路径不启用）。
+DRUM_POOL_SINGLE_TXN = True
+
+
+def require_pool_belongs_to_vat(pool_vat_id: int, vat_id: int) -> None:
+    """鼓次外键必须等于本池主键：邻池串号整笔拒写。"""
+    if int(pool_vat_id) != int(vat_id):
+        raise RuleError(
+            "鼓次鞣槽与入池单本池不一致：鼓次外键必须等于本池主键，邻池串号整笔拒写"
+        )

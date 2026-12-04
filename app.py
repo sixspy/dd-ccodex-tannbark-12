@@ -232,6 +232,15 @@ def api_pools(authorization: str | None = Header(None), x_token: str | None = He
     return {"ok": True, "items": hide_flow.list_pools(conn())}
 
 
+@app.get("/api/pools/reconcile")
+def api_pools_reconcile(
+    authorization: str | None = Header(None), x_token: str | None = Header(None)
+):
+    """池账页对账：鼓次外键≠本池主键的错挂显式标红，不刷合法假绿。"""
+    _user(authorization, x_token)
+    return {"ok": True, "items": hide_flow.pool_reconcile(conn())}
+
+
 @app.post("/api/pools")
 def api_pool_open(
     body: PoolOpenBody,
